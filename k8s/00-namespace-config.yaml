@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sentinelai
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sentinel-config
+  namespace: sentinelai
+data:
+  KAFKA_BOOTSTRAP: kafka:9092
+  REDIS_HOST: redis
+  DB_URL: jdbc:postgresql://postgres:5432/sentinel
+  DB_USER: sentinel
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  SENTINEL_REMEDIATION_SIMULATOR_URL: http://sentinel-simulator:8081
+  OPENAI_BASE_URL: https://api.openai.com
+  LLM_MODEL: gpt-4o-mini
+  EMBEDDING_MODEL: text-embedding-3-small
+  SENTINEL_AI_ENABLED: "true"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sentinel-secrets
+  namespace: sentinelai
+type: Opaque
+stringData:
+  DB_PASSWORD: sentinel          # change for real deployments
+  POSTGRES_PASSWORD: sentinel    # change for real deployments
+  OPENAI_API_KEY: replace-me     # kubectl -n sentinelai create secret ... or edit before applying

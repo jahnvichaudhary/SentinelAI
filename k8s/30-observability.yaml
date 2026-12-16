@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prometheus-config, namespace: sentinelai}
+data:
+  prometheus.yml: |
+    global: {scrape_interval: 5s}
+    scrape_configs:
+      - job_name: sentinel-simulator
+        metrics_path: /actuator/prometheus
+        static_configs: [{targets: ["sentinel-simulator:8081"]}]
+      - job_name: sentinel-detector
+        metrics_path: /actuator/prometheus
+        static_configs: [{targets: ["sentinel-detector:8082"]}]
+      - job_name: sentinel-incident-service
+        metrics_path: /actuator/prometheus
+        static_configs: [{targets: ["sentinel-incident-service:8080"]}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: sentinelai}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.54.1
+          args: ["--config.file=/etc/prometheus/prometheus.yml"]
+          ports: [{containerPort: 9090}]
+          volumeMounts: [{name: config, mountPath: /etc/prometheus}]
+      volumes: [{name: config, configMap: {name: prometheus-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: sentinelai}
+spec:
+  selector: {app: prometheus}
+  ports: [{port: 9090, targetPort: 9090}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-datasource, namespace: sentinelai}
+data:
+  prometheus.yml: |
+    apiVersion: 1
+    datasources:
+      - {name: Prometheus, uid: prometheus, type: prometheus, access: proxy, url: "http://prometheus:9090", isDefault: true}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: sentinelai}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.2.0
+          ports: [{containerPort: 3000}]
+          volumeMounts: [{name: ds, mountPath: /etc/grafana/provisioning/datasources}]
+      volumes: [{name: ds, configMap: {name: grafana-datasource}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: sentinelai}
+spec:
+  selector: {app: grafana}
+  ports: [{port: 3000, targetPort: 3000}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: otel-config, namespace: sentinelai}
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          http: {endpoint: "0.0.0.0:4318"}
+    processors:
+      batch: {}
+    exporters:
+      debug: {verbosity: basic}
+    service:
+      pipelines:
+        traces: {receivers: [otlp], processors: [batch], exporters: [debug]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: otel-collector, namespace: sentinelai}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: otel-collector}}
+  template:
+    metadata: {labels: {app: otel-collector}}
+    spec:
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector:0.111.0
+          args: ["--config=/etc/otelcol/config.yaml"]
+          ports: [{containerPort: 4318}]
+          volumeMounts: [{name: config, mountPath: /etc/otelcol}]
+      volumes: [{name: config, configMap: {name: otel-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: otel-collector, namespace: sentinelai}
+spec:
+  selector: {app: otel-collector}
+  ports: [{port: 4318, targetPort: 4318}]

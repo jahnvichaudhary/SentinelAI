@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: sentinel-simulator
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ["sentinel-simulator:8081"]}]
+  - job_name: sentinel-detector
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ["sentinel-detector:8082"]}]
+  - job_name: sentinel-incident-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ["sentinel-incident-service:8080"]}]
