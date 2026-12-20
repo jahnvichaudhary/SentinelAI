@@ -1,0 +1,184 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SentinelAI | Intelligent Monitoring</title>
+<style>
+:root{--bg:#080d18;--panel:#111a2b;--border:#243149;--text:#edf3ff;--muted:#91a0b9;--blue:#62a5ff;--green:#35d49a;--red:#ff647c;--yellow:#ffbd59}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Segoe UI,Arial,sans-serif}
+header{height:76px;padding:0 5%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:#0c1423}
+.brand{font-size:22px;font-weight:800;letter-spacing:.5px}.brand span{color:var(--blue)}
+.status{color:var(--green);font-size:13px}
+main{max-width:1250px;margin:auto;padding:38px 24px}
+h1{font-size:30px;margin:0 0 8px}.sub{color:var(--muted);margin-bottom:30px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.panel,.metric{background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:21px}
+.metric small{color:var(--muted)}.metric h2{font-size:29px;margin:13px 0 4px}.metric p{font-size:12px;color:var(--muted);margin:0}
+.content{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;margin-top:20px}
+.panel h3{margin:0 0 18px;font-size:16px}
+canvas{width:100%;height:240px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+input{background:#0b1423;color:white;border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0;width:100%}
+.field{flex:1;min-width:120px}
+button{border:0;border-radius:8px;padding:12px 17px;background:var(--blue);color:#07111f;font-weight:700;cursor:pointer}
+button.secondary{background:#26364f;color:white}
+button:disabled{opacity:.5;cursor:wait}
+#message{color:var(--muted);font-size:13px;min-height:20px;margin-top:12px}
+.alerts{margin-top:20px}
+.alert{padding:13px;border:1px solid var(--border);border-radius:9px;margin-top:10px;font-size:13px;display:flex;justify-content:space-between;gap:12px}
+.high{color:var(--red)}.normal{color:var(--green)}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:35px}
+@media(max-width:800px){.grid{grid-template-columns:repeat(2,1fr)}.content{grid-template-columns:1fr}}
+@media(max-width:450px){.grid{grid-template-columns:1fr}main{padding:25px 15px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">SENTINEL<span>AI</span></div>
+ <div class="status" id="health">● Checking system...</div>
+</header>
+<main>
+ <h1>Monitoring Dashboard</h1>
+ <div class="sub">Real-time service metrics and intelligent anomaly detection.</div>
+
+ <section class="grid">
+  <div class="metric"><small>System health</small><h2 id="healthValue">Checking</h2><p>Application status</p></div>
+  <div class="metric"><small>Total readings</small><h2 id="total">0</h2><p>Submitted metrics</p></div>
+  <div class="metric"><small>Anomalies detected</small><h2 id="anomalies">0</h2><p>Detection events</p></div>
+  <div class="metric"><small>Latest severity</small><h2 id="severity">—</h2><p>Most recent reading</p></div>
+ </section>
+
+ <section class="content">
+  <div class="panel">
+   <h3>Latency metrics</h3>
+   <canvas id="chart"></canvas>
+  </div>
+  <div class="panel">
+   <h3>Submit a metric</h3>
+   <div class="controls">
+    <div class="field"><label>Service</label><input id="service" value="payment-service"></div>
+    <div class="field"><label>Metric</label><input id="metric" value="latency_ms"></div>
+   </div>
+   <label>Metric value</label>
+   <input id="value" type="number" value="60" step="any">
+   <div class="controls" style="margin-top:15px">
+    <button id="send" onclick="sendMetric()">Send metric</button>
+    <button class="secondary" id="demo" onclick="runDemo()">Run anomaly demo</button>
+   </div>
+   <div id="message">Ready to receive metrics.</div>
+  </div>
+ </section>
+
+ <section class="panel alerts">
+  <h3>Detection events</h3>
+  <div id="alerts"><div class="alert">No events recorded in this dashboard session.</div></div>
+ </section>
+</main>
+<footer>SentinelAI · Intelligent Observability & Anomaly Detection</footer>
+<script>
+const API="/api/demo/metrics";
+let total=0,anomalies=0,values=[],events=[];
+const $=id=>document.getElementById(id);
+
+async function checkHealth(){
+ try{
+  const r=await fetch("/actuator/health");
+  if(!r.ok)throw Error("Health check failed");
+  const d=await r.json();
+  const up=d.status==="UP";
+  $("health").textContent=up?"● System operational":"● System unavailable";
+  $("healthValue").textContent=up?"UP":"DOWN";
+  $("healthValue").style.color=up?"#35d49a":"#ff647c";
+ }catch(e){
+  $("health").textContent="● Health check unavailable";
+  $("healthValue").textContent="Unknown";
+ }
+}
+
+function updateChart(){
+ const c=$("chart"),ctx=c.getContext("2d");
+ const w=c.clientWidth,h=240,dpr=window.devicePixelRatio||1;
+ c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);
+ ctx.clearRect(0,0,w,h);
+ ctx.strokeStyle="#26364f";ctx.fillStyle="#91a0b9";ctx.font="11px Arial";
+ for(let i=0;i<5;i++){
+  const y=15+i*48;
+  ctx.beginPath();ctx.moveTo(35,y);ctx.lineTo(w-8,y);ctx.stroke();
+  ctx.fillText(String(120-i*30),3,y+4);
+ }
+ if(!values.length)return;
+ const max=150,min=0;
+ ctx.beginPath();
+ values.forEach((v,i)=>{
+  const x=35+(i/Math.max(values.length-1,1))*(w-48);
+  const y=15+(max-v)/(max-min)*192;
+  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+ });
+ ctx.strokeStyle="#62a5ff";ctx.lineWidth=2.5;ctx.stroke();
+ values.forEach((v,i)=>{
+  const x=35+(i/Math.max(values.length-1,1))*(w-48);
+  const y=15+(max-v)/(max-min)*192;
+  ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);
+  ctx.fillStyle=v>=120?"#ff647c":"#62a5ff";ctx.fill();
+ });
+}
+
+function addEvent(result,value){
+ const item={result,value,time:new Date().toLocaleTimeString()};
+ events.unshift(item);events=events.slice(0,8);
+ $("alerts").innerHTML=events.map(e=>
+  `<div class="alert"><span>${e.time} · ${e.value} ms · ${e.result.anomaly?"Anomaly detected":"Normal reading"}</span><strong class="${e.result.anomaly?"high":"normal"}">${e.result.severity||"NORMAL"}</strong></div>`
+ ).join("");
+}
+
+async function sendValue(value){
+ const response=await fetch(API,{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({service:$("service").value,metric:$("metric").value,value:Number(value)})
+ });
+ if(!response.ok)throw Error("API returned HTTP "+response.status);
+ const result=await response.json();
+ total++;
+ if(result.anomaly)anomalies++;
+ values.push(Number(value));values=values.slice(-30);
+ $("total").textContent=total;
+ $("anomalies").textContent=anomalies;
+ $("severity").textContent=result.severity||"—";
+ addEvent(result,value);updateChart();
+ return result;
+}
+
+async function sendMetric(){
+ const btn=$("send");
+ const value=$("value").value;
+ if(!value||!$("service").value.trim()||!$("metric").value.trim()){
+  $("message").textContent="Please fill in all fields.";return;
+ }
+ btn.disabled=true;$("message").textContent="Sending metric...";
+ try{
+  const r=await sendValue(value);
+  $("message").textContent=r.anomaly?"Anomaly detected! Severity: "+r.severity:"Metric received successfully. No anomaly.";
+ }catch(e){$("message").textContent="Request failed: "+e.message;}
+ finally{btn.disabled=false;}
+}
+
+async function runDemo(){
+ const btn=$("demo");btn.disabled=true;
+ $("message").textContent="Running demo: sending normal readings, then unusual readings...";
+ try{
+  for(let i=0;i<25;i++)await sendValue(60);
+  for(let i=0;i<5;i++)await sendValue(120);
+  $("message").textContent="Demo complete. Check the detection events for the HIGH anomaly.";
+ }catch(e){$("message").textContent="Demo stopped: "+e.message;}
+ finally{btn.disabled=false;}
+}
+
+checkHealth();setInterval(checkHealth,30000);
+window.addEventListener("resize",updateChart);
+updateChart();
+</script>
+</body>
+</html>
